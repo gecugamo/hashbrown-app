@@ -1,13 +1,21 @@
 import { Component, effect, ElementRef, inject, viewChild } from '@angular/core';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import {
+  MatSnackBar,
+  MatSnackBarAction,
+  MatSnackBarActions,
+  MatSnackBarLabel,
+  MatSnackBarRef,
+} from '@angular/material/snack-bar';
 import { prompt, s } from '@hashbrownai/core';
-import { exposeComponent, RenderMessageComponent, uiChatResource } from '@hashbrownai/angular';
+import { createTool, exposeComponent, RenderMessageComponent, uiChatResource } from '@hashbrownai/angular';
 import { SmartHome } from '../smart-home';
 import { Squircle } from '../squircle';
 import { ChatLayout } from './chat-layout';
 import { ChatPrompts } from './chat-prompts';
 import { Composer } from './composer';
 import { Markdown } from './markdown';
+import { LightCard } from '../lights/light-card';
 
 @Component({
   selector: 'app-chat-panel',
@@ -95,6 +103,7 @@ import { Markdown } from './markdown';
 })
 export class ChatPanelComponent {
   smartHome = inject(SmartHome);
+  snackBar = inject(MatSnackBar)
 
   readonly contentDiv =
     viewChild.required<ElementRef<HTMLDivElement>>('contentDiv');
@@ -109,6 +118,13 @@ export class ChatPanelComponent {
           this.contentDiv().nativeElement.scrollHeight;
       });
     });
+
+    effect(() => {
+      const error = this.chat.error();
+      if (error) {
+        this.snackBar.open(error.message, 'Okay', { duration: 3000})
+      }
+    })
   }
 
   chat = uiChatResource({
@@ -145,9 +161,24 @@ export class ChatPanelComponent {
           data: s.streaming.string('The markdown content'),
         },
       }),
+      exposeComponent(LightCard, {
+        description: `This option shows a light to the user, with a dimmer for them to control the light.
+          Always prefer this option over printing a light's name. Always prefer putting these in a list.`,
+        input: {
+          lightId: s.string('The id of the light'),
+        },
+      }),
     ],
-    // 1. Add tools array.
-    // 2. Use the `createTool()` function to define a `getLights` tool.
+    tools: [
+      createTool({
+        name: 'getLights',
+        description: 'Get the current lights',
+        handler: () => {
+          const smartHome = inject(SmartHome);
+          return smartHome.fetchLights();
+        }
+      }),
+    ]
   });
 
   sendMessage(message: string) {
